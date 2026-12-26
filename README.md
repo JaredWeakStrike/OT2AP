@@ -37,4 +37,6 @@ This is not in any order. Will probably change and nothing here is set in stone.
 5. Boss and Enemy Rando
 6. Stat randomization on equipment
 7. Mcguffin hunt
-8. XP,Money and JP multiplier 
+8. XP, Money and JP multiplier 
+9. Locking day and night after your starting chapter.
+10. Locking the canoe after your starting chapter
