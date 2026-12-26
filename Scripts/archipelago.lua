@@ -114,6 +114,21 @@ local BitFlagDict = {
 
 }
 
+local IndexFNames = {
+    [0] = FName("APItemIndex"),   -- 21110 (0 - 99)
+    [1] = FName("APItemIndex1"),  -- 21111 (100 - 198)
+    [2] = FName("APItemIndex2"),  -- 21112 (199 - 297)
+    [3] = FName("APItemIndex3"),  -- 21113 (298 - 396)
+    [4] = FName("APItemIndex4"),  -- 21114 (397 - 495)
+    [5] = FName("APItemIndex5"),  -- 21115 (496 - 594)
+    [6] = FName("APItemIndex6"),  -- 21116 (595 - 693)
+    [7] = FName("APItemIndex7"),  -- 21117 (694 - 792)
+    [8] = FName("APItemIndex8"),  -- 21118 (793 - 891)
+    [9] = FName("APItemIndex9"),  -- 21119 (892 - 991)
+    [10]= FName("APItemIndex10"), -- 21120 (992 - 1091)
+}
+local base_index = 21110
+
 Goal = nil
 APNameToChestID = {}
 print("filling APName to Chest")
@@ -527,16 +542,21 @@ function FillScoutedLocations()
         end
     end
 end
-
-function GetIndex()
+function GetSlotCount(slot)
     local SaveManager = GetSaveManager()
-    if SaveManager.m_TemporaryBackpackItemList:Contains(21110) == false then
-        --print("get m_TemporaryBackpackItemList is nil")
+    local itemID = base_index + slot
+    if SaveManager.m_TemporaryBackpackItemList:Contains(itemID) == false then
         return 0
     end
+    return SaveManager.m_TemporaryBackpackItemList:Find(itemID):get()
+end
 
-    return SaveManager.m_TemporaryBackpackItemList:Find(21110):get()
-
+function GetIndex()
+    local total = 0
+    for slot = 0, #IndexFNames do
+        total = total + GetSlotCount(slot)
+    end
+    return total
 end
 
 function SetIndex(newIndex)
@@ -551,7 +571,7 @@ function SetIndex(newIndex)
         print("world context is nil in Increment Index")
         return
     end
-    local index = GetIndex()
+    local index = GetIndex(0)
     if index==nil then
         print("GetIndex is nil in SetIndex")
         return
@@ -560,20 +580,29 @@ function SetIndex(newIndex)
     ItemFunction:AddBackpackItem(ItemIndexFNAME,newIndex, __WorldContext, {true})
 end
 
-function IncrementIndex()
+function IncrementIndex(currentTotal)
     local ItemFunction = GetItemFunction()
-    --print("Incrementing Index: "..GetIndex().." to "..GetIndex()+1)
-    if ItemFunction==nil then
-        print("Itemfunction is nil in increment index")
+    if ItemFunction == nil then
+        print("Itemfunction is nil in IncrementIndex")
         return
     end
-    local __WorldContext = pc:GetWorld() -- required for some functions.
+    local __WorldContext = pc:GetWorld()
     if __WorldContext == nil then
-        print("world context is nil in Increment Index")
+        print("world context is nil in IncrementIndex")
         return
     end
-    ItemFunction:AddBackpackItem(ItemIndexFNAME,1, __WorldContext, {true})
-    print("incremented")
+
+    currentTotal = currentTotal or GetIndex()
+    local targetSlot = math.floor(currentTotal / 99)
+    local targetFName = IndexFNames[targetSlot]
+
+    if targetFName == nil then
+        print("Exceeded max APItemIndex slots at index " .. currentTotal)
+        return
+    end
+
+    ItemFunction:AddBackpackItem(targetFName, 1, __WorldContext, {true})
+    print("incremented slot " .. targetSlot .. " (new total: " .. (currentTotal + 1) .. ")")
 end
 
 function SetStartingCharacterIcons()
@@ -645,30 +674,46 @@ function VerifyCharacters()
     end
 end
 
+local isVerifyingInventory = false
+
 function VerifyInventory()
-    local index = GetIndex()
+    if isVerifyingInventory then
+        return
+    end
+
     local LevelManagerUtil = GetLevelManagerUtil()
+    if LevelManagerUtil == nil or LevelManagerUtil:GetNowLevelName():ToString() == "None" then
+        return
+    end
+
+    local index = GetIndex()
     if index == nil then
         return
     end
-    while GetIndex() < CurrentIndexFromServer and LevelManagerUtil:GetNowLevelName():ToString()~="None" do
-        local ItemName = inventory[GetIndex()+1] -- + 1 because lua sucks
+
+    isVerifyingInventory = true
+
+    while index < CurrentIndexFromServer do
+        local ItemName = inventory[index + 1]
         if ItemName == nil then
-            print("APItemname is nil in verify invo")
-            return
+            print("APItemname is nil in verify invo at index " .. index)
+            break
         end
---
+
         if ChapterUnlocks[ItemName] == false then
-            --ChapterUnlocks[ItemName] = true
-        elseif Characters[ItemName]~=nil and ItemName~=StartingCharacter then
-            --Characters[ItemName] = true
-            --table.insert(ChestItemQueue,ItemName)
+            -- handled by VerifyStoryFlags
+        elseif Characters[ItemName] ~= nil and ItemName ~= StartingCharacter then
+            -- handled by VerifyCharacters
         else
-            print("giving "..ItemName)
+            print("giving " .. ItemName .. " (index " .. index .. ")")
             GiveItem(ItemName)
         end
-        IncrementIndex()
+
+        IncrementIndex(index)
+        index = index + 1
     end
+
+    isVerifyingInventory = false
 end
 
 function VerifyStoryFlags()
